@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crônicas do Cavaleiro &amp; Slimes — RPG Isométrico 2D</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Fullscreen 2D Isometric Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top HUD: Knight Mini Card + Weather + Controls -->
+    <header id="hud-top" class="hud-panel">
+      <div class="knight-summary">
+        <canvas id="knight-portrait" width="44" height="44"></canvas>
+        <div class="knight-bars">
+          <div class="knight-title-row">
+            <strong id="hud-name">Cavaleiro</strong>
+            <span class="badge badge-type type-Normal">NORMAL</span>
+            <span class="badge badge-lvl" id="hud-lvl">Nv. 5</span>
+            <span class="badge badge-nature" id="hud-nature" title="Natureza">—</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">HP</span>
+            <div class="bar-track"><div class="bar-fill bar-hp" id="hud-hp-bar"></div></div>
+            <span class="bar-value" id="hud-hp-text">0/0</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">EXP</span>
+            <div class="bar-track bar-track-sm"><div class="bar-fill bar-exp" id="hud-exp-bar"></div></div>
+            <span class="bar-value" id="hud-exp-text">0/0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-center-info">
+        <button id="btn-auto" class="hud-chip chip-auto active" title="Ligar/Desligar combate automático (estilo Let's Go!)">
+          <span id="auto-icon">⚔</span>
+          <span id="auto-label">Auto: ON</span>
+        </button>
+        <button id="btn-boss" class="hud-chip chip-boss" title="Ir até o Chefe Rei Slime para iniciar a batalha por turnos">
+          <span>👑</span>
+          <span id="boss-label">Chefe</span>
+        </button>
+        <button id="btn-weather" class="hud-chip" title="Alternar Clima (Sol/Chuva afetam dano ×1,5 / ×0,5)">
+          <span id="weather-icon">☀️</span>
+          <span id="weather-label">Limpo</span>
+        </button>
+        <div class="hud-chip hud-chip-static chip-gold" title="Ouro coletado dos Slimes">
+          <span>🪙</span>
+          <span id="hud-gold">0</span>
+        </div>
+        <div class="hud-chip hud-chip-static" title="Coordenadas no mapa isométrico 20×20">
+          <span>📍</span>
+          <span id="hud-coords">10, 10</span>
+        </div>
+        <div class="hud-chip hud-chip-static" title="Slimes capturados / Variantes registradas (aumenta Captura Crítica)">
+          <span>🔮</span>
+          <span id="hud-captured">0 capt. · 0/5 var.</span>
+        </div>
+      </div>
+
+      <nav class="hud-actions">
+        <button id="btn-stats" class="btn-hud" title="Atributos, IVs, EVs, Natureza e Golpes">Status</button>
+        <button id="btn-bestiary" class="btn-hud" title="Slimes Capturados">Capturados</button>
+        <button id="btn-types" class="btn-hud" title="Tabela dos 18 Tipos">18 Tipos</button>
+        <button id="btn-compendium" class="btn-hud" title="Fórmulas do Compêndio">Fórmulas</button>
+        <button id="btn-heal" class="btn-hud btn-heal" title="Descansar e recuperar HP">Curar</button>
+        <button id="btn-mute" class="btn-hud btn-icon" title="Som ligado/desligado">🔊</button>
+      </nav>
+    </header>
+
+    <!-- Bottom Left Auto-Combat Formula Ticker + Controls Hint -->
+    <div id="auto-formula-wrap">
+      <div id="auto-formula-strip" class="hud-panel auto-formula-strip">
+        Auto-combate ativo: procurando Slimes...
+      </div>
+      <div id="hud-hint" class="hud-panel hud-hint">
+        <span><b>Auto</b> caça Slimes</span>
+        <span class="sep">•</span>
+        <span><b>Clique no Chefe 👑</b> batalha por turnos</span>
+        <span class="sep">•</span>
+        <span><b>Clique / WASD</b> guiar</span>
+        <span class="sep">•</span>
+        <span><b>Scroll</b> zoom</span>
+      </div>
+    </div>
+
+    <!-- Bottom Right Mini Log -->
+    <div id="hud-log" class="hud-panel hud-log">
+      <div id="hud-log-list"></div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- ============================== -->
+    <!-- BATTLE OVERLAY                 -->
+    <!-- ============================== -->
+    <div id="battle-overlay" class="overlay hidden">
+      <div class="battle-shell">
+        <div class="battle-topbar">
+          <div>
+            <strong id="battle-title">Batalha de Turnos</strong>
+            <span id="battle-boss-badge" class="badge badge-boss hidden">👑 CHEFE</span>
+            <span id="battle-weather-badge" class="badge badge-neutral">Clima: Limpo</span>
+            <span id="battle-turn-badge" class="badge badge-neutral">Turno 1</span>
+          </div>
+          <div class="battle-topbar-right">
+            <span id="battle-mechanic-status" class="badge badge-gold hidden"></span>
+            <button id="btn-battle-formulas" class="btn-mini">Ver Último Cálculo</button>
+          </div>
+        </div>
+
+        <!-- 2D Animated Arena Canvas -->
+        <div class="battle-arena-wrap">
+          <canvas id="battle-canvas" width="840" height="270"></canvas>
+
+          <!-- Enemy HUD Card -->
+          <div class="fighter-card fighter-enemy">
+            <div class="fighter-head">
+              <strong id="enemy-name">Slime</strong>
+              <span class="badge badge-type type-Normal" id="enemy-type">NORMAL</span>
+              <span class="badge badge-lvl" id="enemy-lvl">Nv. 1</span>
+            </div>
+            <div class="fighter-sub">
+              <span id="enemy-nature">Natureza: —</span>
+              <span id="enemy-status" class="status-pill hidden"></span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">HP</span>
+              <div class="bar-track"><div class="bar-fill bar-hp" id="enemy-hp-bar"></div></div>
+              <span class="bar-value" id="enemy-hp-text">0/0</span>
+            </div>
+            <div class="fighter-meta" id="enemy-meta">Taxa: — · Vel: —</div>
+          </div>
+
+          <!-- Player HUD Card -->
+          <div class="fighter-card fighter-player">
+            <div class="fighter-head">
+              <strong id="player-name">Cavaleiro</strong>
+              <span class="badge badge-type type-Normal" id="player-type">NORMAL</span>
+              <span class="badge badge-lvl" id="player-lvl">Nv. 5</span>
+            </div>
+            <div class="fighter-sub">
+              <span id="player-nature">Natureza: —</span>
+              <span id="player-status" class="status-pill hidden"></span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">HP</span>
+              <div class="bar-track"><div class="bar-fill bar-hp" id="player-hp-bar"></div></div>
+              <span class="bar-value" id="player-hp-text">0/0</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">EXP</span>
+              <div class="bar-track bar-track-sm"><div class="bar-fill bar-exp" id="player-exp-bar"></div></div>
+              <span class="bar-value" id="player-exp-text">0/0</span>
+            </div>
+          </div>
+
+          <!-- Floating Damage Banner inside Arena -->
+          <div id="battle-float-layer"></div>
+        </div>
+
+        <!-- Battle Command + Log Panel -->
+        <div class="battle-bottom">
+          <div class="battle-log-pane">
+            <div id="battle-log" class="battle-log"></div>
+            <div id="battle-formula-preview" class="formula-preview">
+              Escolha uma ação para ver o cálculo detalhado das fórmulas oficiais.
+            </div>
+          </div>
+
+          <div class="battle-controls-pane">
+            <!-- Section 7 toggles: Estilos Ágil / Forte + Despertar -->
+            <div class="battle-toggles">
+              <div class="style-group" title="Estilos Ágil / Forte (Seção 7): prioriza velocidade ou poder bruto">
+                <button class="btn-style active" data-style="normal">Padrão</button>
+                <button class="btn-style" data-style="agile">Ágil</button>
+                <button class="btn-style" data-style="strong">Forte</button>
+              </div>
+              <button id="btn-awaken" class="btn-awaken" title="Despertar (1× por batalha): soma +100 aos Base Stats temporariamente (Seção 7)">
+                ⚡ Despertar
+              </button>
+              <button id="btn-bastion" class="btn-awaken btn-bastion" title="Bastião (1× por batalha): dobra o HP máximo por 3 turnos (Seção 7)">
+                🛡 Bastião
+              </button>
+            </div>
+
+            <!-- Action Tabs -->
+            <div class="action-tabs">
+              <button class="tab-btn active" data-tab="moves">Golpes</button>
+              <button class="tab-btn" data-tab="capture">Orbes (Capturar)</button>
+              <button class="tab-btn" data-tab="items">Itens</button>
+              <button id="btn-flee" class="tab-btn tab-flee">Fugir</button>
+            </div>
+
+            <!-- Tab Content: Moves -->
+            <div id="tab-moves" class="tab-content active">
+              <div id="move-grid" class="move-grid"></div>
+            </div>
+
+            <!-- Tab Content: Capture Orbs -->
+            <div id="tab-capture" class="tab-content">
+              <div id="orb-grid" class="orb-grid"></div>
+              <div id="capture-preview" class="capture-preview"></div>
+            </div>
+
+            <!-- Tab Content: Items -->
+            <div id="tab-items" class="tab-content">
+              <div id="item-grid" class="orb-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================== -->
+    <!-- STATUS / IVs / EVs MODAL       -->
+    <!-- ============================== -->
+    <div id="modal-stats" class="overlay hidden">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h2>Cavaleiro — Atributos, Equipamentos &amp; Golpes</h2>
+          <button class="btn-close" data-close="modal-stats">✕</button>
+        </div>
+        <div class="modal-body" id="stats-body"></div>
+      </div>
+    </div>
+
+    <!-- ============================== -->
+    <!-- BESTIARY / CAPTURED MODAL      -->
+    <!-- ============================== -->
+    <div id="modal-bestiary" class="overlay hidden">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h2>Slimes Capturados &amp; Bestiário (Normal, Água, Fogo &amp; Grama)</h2>
+          <button class="btn-close" data-close="modal-bestiary">✕</button>
+        </div>
+        <div class="modal-body" id="bestiary-body"></div>
+      </div>
+    </div>
+
+    <!-- ============================== -->
+    <!-- 18 TYPES CHART MODAL           -->
+    <!-- ============================== -->
+    <div id="modal-types" class="overlay hidden">
+      <div class="modal-card modal-xl">
+        <div class="modal-header">
+          <h2>Sistema de Tipagens — Matriz Completa (18 Tipos)</h2>
+          <button class="btn-close" data-close="modal-types">✕</button>
+        </div>
+        <div class="modal-body" id="types-body"></div>
+      </div>
+    </div>
+
+    <!-- ============================== -->
+    <!-- COMPENDIUM / FORMULAS MODAL    -->
+    <!-- ============================== -->
+    <div id="modal-compendium" class="overlay hidden">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h2>Compêndio Técnico — Fórmulas Implementadas</h2>
+          <button class="btn-close" data-close="modal-compendium">✕</button>
+        </div>
+        <div class="modal-body" id="compendium-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (ordered, compatible with file:// and http://) -->
+  <script src="js/data.js"></script>
+  <script src="js/formulas.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/battle.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
